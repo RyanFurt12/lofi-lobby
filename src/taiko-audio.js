@@ -139,7 +139,11 @@ export function createSound() {
     play: (e, when) => voices[e.voice]({ ...e, t: when }),
     newBus,
     cut,
-    setVolume: (v) => master.gain.setTargetAtTime(v, ctx.currentTime, 0.02),
+    // immediate, so a muted game is silent from its very first hit
+    setVolume(v) {
+      master.gain.cancelScheduledValues(ctx.currentTime);
+      master.gain.setValueAtTime(v, ctx.currentTime);
+    },
     vinyl(on) {
       crackle?.stop();
       crackle = null;

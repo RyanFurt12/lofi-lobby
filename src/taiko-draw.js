@@ -22,6 +22,9 @@ const GREAT_RED = "#e8473c";
 const TICK = 1000 / 60; // sprite sheet durations are in 60 fps ticks
 const FOOT = 7; // buddy frames are centered on the body: the feet sit ~7px below the middle
 
+// reduced motion drops the decoration (confetti, the lane's flash), never the notes
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+
 /** @param {HTMLCanvasElement} canvas */
 export function createTaikoView(canvas) {
   const c = canvas.getContext("2d");
@@ -744,7 +747,7 @@ export function createTaikoView(canvas) {
     /** side: -1 left, 1 right */
     struck(kind, side) {
       fx.drum[`${side}${kind}`] = performance.now();
-      fx.lane = { at: performance.now(), kind };
+      if (!calm.matches) fx.lane = { at: performance.now(), kind };
     },
     judged(result, kind) {
       const at = performance.now();
@@ -756,7 +759,7 @@ export function createTaikoView(canvas) {
     /** @param {"drum" | "result"} where */
     cheer(where) {
       fx.hopAt = performance.now();
-      if (!L) return;
+      if (!L || calm.matches) return;
       const big = where === "result";
       const x = big ? W / 2 : L.drum.x,
         y = big ? H * 0.4 : L.drum.y;

@@ -22,10 +22,10 @@ export function createTaiko({ volume = () => 0.8, onHit = () => {}, onClose = ()
   const root = Object.assign(document.createElement("div"), { id: "taiko", hidden: true });
   root.innerHTML = `
     <div class="cab" role="dialog" aria-label="taiko">
-      <header><b>taiko</b><span class="song"></span><button type="button" class="close" aria-label="close">×</button></header>
+      <header><b>taiko</b><span class="song" aria-live="polite"></span><button type="button" class="close" aria-label="close">×</button></header>
       <div class="screen">
         <canvas></canvas>
-        <div class="actions" hidden><button type="button" class="retry">↻ play again</button><button type="button" class="share">share score in chat</button></div>
+        <div class="actions" hidden><p class="sr" aria-live="polite"></p><button type="button" class="retry">↻ play again</button><button type="button" class="share">share score in chat</button></div>
       </div>
       <footer>${mobile ? "tap the middle of the drum for <i class='don'>red</i>, its edge for <i class='ka'>blue</i>" : "<kbd>F</kbd><kbd>J</kbd> middle <i class='don'>red</i> · <kbd>D</kbd><kbd>K</kbd> edge <i class='ka'>blue</i> · <kbd>Esc</kbd> leave"}</footer>
     </div>`;
@@ -35,6 +35,7 @@ export function createTaiko({ volume = () => 0.8, onHit = () => {}, onClose = ()
   const actions = root.querySelector(".actions");
   const shareBtn = root.querySelector(".share");
   const retryBtn = root.querySelector(".retry");
+  const summary = root.querySelector(".actions .sr"); // the result for screen readers: the canvas has no text
   const view = createTaikoView(canvas);
   root.querySelector(".close").addEventListener("click", () => close(true));
   // not mid-song: on a phone the margin around the cabinet is easy to hit while drumming
@@ -97,10 +98,14 @@ export function createTaiko({ volume = () => 0.8, onHit = () => {}, onClose = ()
     actions.hidden = true;
   }
 
-  function start() {
+  function wakeSound() {
     sound ??= createSound();
-    sound.ctx.resume();
     sound.setVolume(volume());
+    sound.ctx.resume();
+  }
+
+  function start() {
+    wakeSound();
     sound.cut();
     sound.newBus();
     const song = SONGS[selected];
@@ -151,9 +156,11 @@ export function createTaiko({ volume = () => 0.8, onHit = () => {}, onClose = ()
     shareBtn.textContent = "share score in chat";
     retryBtn.textContent = failed ? "↻ try again" : "↻ play again";
     actions.hidden = false;
+    summary.textContent = `${play.song.title}: ${failed ? `${buddy.label} got tired` : `rank ${stats.rank}`}, ${stats.score} points, ${Math.round(stats.acc * 100)}% accuracy, max combo ${stats.maxCombo}`;
     if (!failed && (stats.rank === "S" || stats.fullCombo)) view.cheer("result");
   }
   shareBtn.addEventListener("click", () => {
+    shareBtn.blur();
     if (shared || phase !== "result") return;
     if (!onShare(shareText(play.song, stats, buddy.label))) return void (shareBtn.textContent = "chat is not available");
     shared = true;
@@ -172,6 +179,9 @@ export function createTaiko({ volume = () => 0.8, onHit = () => {}, onClose = ()
     view.struck(kind, side);
     sound.hit(kind);
     onHit(kind);
+    // notes already past their window are misses first, or a hit could jump ahead of them between frames
+    for (const m of play.notes) if (m.state === 0 && t - m.t > OK) miss(m);
+    if (phase !== "play") return;
     const n = play.notes.find((n) => n.state === 0 && n.t > t - OK);
     if (!n || Math.abs(n.t - t) > OK) return;
     if (n.kind !== kind) return miss(n);
@@ -199,8 +209,7 @@ export function createTaiko({ volume = () => 0.8, onHit = () => {}, onClose = ()
   // off a song a drum hit only sounds: songs start with space, a song card or the retry button
   function press(kind, side) {
     if (phase === "play") return judge(kind, side);
-    sound ??= createSound();
-    sound.ctx.resume();
+    wakeSound();
     sound.hit(kind);
     view.struck(kind, side);
     onHit(kind);
@@ -219,6 +228,7 @@ export function createTaiko({ volume = () => 0.8, onHit = () => {}, onClose = ()
       return choose(k === "1" ? 0 : k === "2" ? 1 : selected + (k === "arrowleft" || k === "a" ? -1 : 1));
     }
     if (KEYS[k]) return e.preventDefault(), press(KEYS[k], SIDE[k]);
+    if (k === " " && e.target instanceof HTMLButtonElement) return; // a focused button keeps its own space
     if (k === " " && phase !== "play") e.preventDefault(), start();
   }
   addEventListener("keydown", onKey, true);
