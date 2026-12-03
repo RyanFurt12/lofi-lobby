@@ -28,7 +28,7 @@
 //   server -> client: { t: "you", id, v, now, token } (now: the room's clock, for what everyone must see at the same moment;
 //                                                     token: only this connection knows it, for /api/leave) | { t: "state", players: [...] }
 //                     { t: "joined", player } | { t: "left", id } | { t: "pos", ... }
-//                     { t: "scenes", counts: { lobby, lago } }   (how many players each scene has, to everyone, on every join and leave)
+//                     { t: "scenes", counts: { lobby, lago }, names: [{ name, color }] }   (how many players each scene has, to everyone, on every join and leave)
 //                     { t: "chat", mid, id, name, color, text, at, scope } (scope "global"|"local") | { t: "react", mid, reactions, mine? } | { t: "react-mine", mine }
 //                     { t: "name", id, name } | { t: "color", id, color }
 //                     { t: "gender", id, gender, cap } | { t: "radio", command } | { t: "error", msg }
@@ -837,7 +837,8 @@ export class Room {
     return counts;
   }
   sendSceneCounts(except) {
-    this.broadcast({ t: "scenes", counts: this.sceneCounts() }, except);
+    const names = this.players().map((p) => ({ name: p.name, color: p.color }));
+    this.broadcast({ t: "scenes", counts: this.sceneCounts(), names }, except);
   }
 
   // to one scene's players, or to everyone when `room` is left out (the wall, the radio)
@@ -988,11 +989,13 @@ export class Room {
       p.color = nameColor(m.color);
       ws.serializeAttachment(p);
       say({ t: "color", id: p.id, color: p.color }, ws);
+      this.sendSceneCounts();
       await this.saveLook(p);
     } else if (m.t === "name") {
       p.name = this.nameFor(ws, m.name);
       ws.serializeAttachment(p);
       say({ t: "name", id: p.id, name: p.name }, ws);
+      this.sendSceneCounts();
       await this.rememberName(p);
       await this.saveLook(p);
     } else if (m.t === "pos") {

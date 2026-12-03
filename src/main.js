@@ -4811,6 +4811,7 @@ function removeOther(id) {
   updateCount();
 }
 let sceneCounts = {}; // how many players each scene has, from the room ({ t: "scenes" })
+let onlineNames = [];
 function updateCount() {
   const el = document.querySelector("#online");
   if (el)
@@ -4921,6 +4922,7 @@ function connect() {
     else if (m.t === "left") removeOther(m.id);
     else if (m.t === "scenes") {
       sceneCounts = m.counts && typeof m.counts === "object" ? m.counts : {};
+      onlineNames = Array.isArray(m.names) ? m.names.filter((o) => o && typeof o.name === "string" && o.name) : [];
       updateCount();
     }
     else if (m.t === "typing") showTyping(m.id);
@@ -5255,8 +5257,9 @@ const typing = () => ["INPUT", "TEXTAREA"].includes(document.activeElement?.tagN
 // Everyone sees the message; it's highlighted only for whoever it names. Names aren't unique and can
 // have spaces, so "@" is matched against the names in the room (the longest that fits wins), without
 // telling upper from lower case, and must end where the name ends (not in the middle of a word).
-const roomNames = () => {
+const roomNames = (scope = "global") => {
   const all = new Map(); // lower case -> { name, color }
+  if (scope !== "local") for (const o of onlineNames) all.set(o.name.toLowerCase(), { name: o.name, color: o.color || "" });
   for (const o of others.values()) if (o.name) all.set(o.name.toLowerCase(), { name: o.name, color: o.color });
   all.set(NAME.toLowerCase(), { name: NAME, color: COLOR });
   return [...all.values()].sort((a, b) => b.name.length - a.name.length);
@@ -5910,7 +5913,7 @@ const atMatches = () => {
   if (i < 0 || (i > 0 && !/\s/.test(before[i - 1]))) return null; // "@" starts a word
   const query = before.slice(i + 1).toLowerCase();
   if (query.length > 16) return null;
-  const names = roomNames()
+  const names = roomNames(social.roomScope())
     .filter((n) => n.name.toLowerCase() !== NAME.toLowerCase() && n.name.toLowerCase().startsWith(query))
     .sort((a, b) => a.name.localeCompare(b.name))
     .slice(0, 6);
