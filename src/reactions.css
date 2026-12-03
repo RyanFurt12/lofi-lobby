@@ -2,6 +2,7 @@
 
 :is(#msgs, #msgs-local) .m[data-mid] { position: relative; }
 :is(#msgs, #msgs-local) .m[data-mid] small { margin-right: 26px; }
+:is(#msgs, #msgs-local) .m[data-mid] .head time { margin-right: 26px; }
 
 /* hover trigger in the top-right corner: no layout shift while reading the chat */
 :is(#msgs, #msgs-local) .m .rx-trigger {
@@ -64,6 +65,7 @@
 @media (pointer: coarse) {
   :is(#msgs, #msgs-local) .m .rx-trigger { opacity: .6; pointer-events: auto; width: 32px; height: 32px; }
   :is(#msgs, #msgs-local) .m[data-mid] small { margin-right: 36px; }
+  :is(#msgs, #msgs-local) .m[data-mid] .head time { margin-right: 36px; }
   :is(#msgs, #msgs-local) .m .rx-picker button { width: 36px; height: 34px; font-size: 16px; }
   :is(#msgs, #msgs-local) .m .rx-pill { height: 30px; padding: 0 10px; font-size: 11px; border-radius: 15px; }
 }

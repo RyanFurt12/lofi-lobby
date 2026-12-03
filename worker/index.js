@@ -837,8 +837,15 @@ export class Room {
     return counts;
   }
   sendSceneCounts(except) {
-    const names = this.players().map((p) => ({ name: p.name, color: p.color }));
-    this.broadcast({ t: "scenes", counts: this.sceneCounts(), names }, except);
+    const counts = this.sceneCounts();
+    const joined = JSON.stringify({ t: "scenes", counts, names: this.players().map((p) => ({ name: p.name, color: p.color })) });
+    const waiting = JSON.stringify({ t: "scenes", counts });
+    const dead = [];
+    for (const ws of this.openSockets()) {
+      if (ws === except) continue;
+      try { ws.send(ws.deserializeAttachment()?.joinedAt ? joined : waiting); } catch { dead.push(ws); }
+    }
+    for (const ws of dead) this.leave(ws, 1000, "send failed");
   }
 
   // to one scene's players, or to everyone when `room` is left out (the wall, the radio)
@@ -986,16 +993,18 @@ export class Room {
       ws.serializeAttachment(p);
       say({ t: "buddy", id: p.id, buddy: p.buddy }, ws);
     } else if (m.t === "color") {
+      const was = p.color;
       p.color = nameColor(m.color);
       ws.serializeAttachment(p);
       say({ t: "color", id: p.id, color: p.color }, ws);
-      this.sendSceneCounts();
+      if (p.color !== was) this.sendSceneCounts();
       await this.saveLook(p);
     } else if (m.t === "name") {
+      const was = p.name;
       p.name = this.nameFor(ws, m.name);
       ws.serializeAttachment(p);
       say({ t: "name", id: p.id, name: p.name }, ws);
-      this.sendSceneCounts();
+      if (p.name !== was) this.sendSceneCounts();
       await this.rememberName(p);
       await this.saveLook(p);
     } else if (m.t === "pos") {
