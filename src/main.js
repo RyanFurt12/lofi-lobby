@@ -6030,7 +6030,8 @@ const mail = setupMail({
   say: (text) => addToHistory("system", text),
   myAccount: () => social.myAccount(),
   login: () => startGithubLogin(),
-  online: () => [...others.values()].filter((o) => Number.isInteger(o.n) && o.n >= 0).map((o) => ({ n: o.n, name: o.name, color: o.color || "", online: true })),
+  // in any scene (the room's roster) and around here
+  online: () => [...onlineNames, ...others.values()].filter((o) => Number.isInteger(o.n) && o.n >= 0).map((o) => ({ n: o.n, name: o.name, color: o.color || "", online: true })),
   friends: () => social.friendsList(),
   openProfile: (n) => social.openProfile(n),
   onUnread: (n) => {

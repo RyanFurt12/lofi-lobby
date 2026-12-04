@@ -28,7 +28,7 @@
 //   server -> client: { t: "you", id, v, now, token } (now: the room's clock, for what everyone must see at the same moment;
 //                                                     token: only this connection knows it, for /api/leave) | { t: "state", players: [...] }
 //                     { t: "joined", player } | { t: "left", id } | { t: "pos", ... }
-//                     { t: "scenes", counts: { lobby, lago }, names: [{ name, color }] }   (how many players each scene has, to everyone, on every join and leave)
+//                     { t: "scenes", counts: { lobby, lago }, names: [{ name, color, n? }] }   (how many players each scene has, to everyone, on every join and leave)
 //                     { t: "chat", mid, id, name, color, text, at, scope } (scope "global"|"local") | { t: "react", mid, reactions, mine? } | { t: "react-mine", mine }
 //                     { t: "name", id, name } | { t: "color", id, color }
 //                     { t: "gender", id, gender, cap } | { t: "radio", command } | { t: "error", msg }
@@ -838,7 +838,7 @@ export class Room {
   }
   sendSceneCounts(except) {
     const counts = this.sceneCounts();
-    const joined = JSON.stringify({ t: "scenes", counts, names: this.players().map((p) => ({ name: p.name, color: p.color })) });
+    const joined = JSON.stringify({ t: "scenes", counts, names: this.players().map((p) => ({ name: p.name, color: p.color, ...(p.n >= 0 && { n: p.n }) })) });
     const waiting = JSON.stringify({ t: "scenes", counts });
     const dead = [];
     for (const ws of this.openSockets()) {
@@ -1356,6 +1356,7 @@ export class Room {
     const now = p.acct ?? -1;
     if (now !== was) {
       this.broadcast({ t: "acct", id: p.id, n: now }, null, roomOf(p));
+      this.sendSceneCounts();
       if (was >= 0) await this.presence(was, false);
     }
     if (account) {
