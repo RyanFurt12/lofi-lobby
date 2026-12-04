@@ -347,6 +347,8 @@ export class Room {
     this.accounts = new Accounts(env.DB, state.storage, String(env.GITHUB_REPO || "").split("/")[0].toLowerCase());
     this.adminSessions = new AdminSessions(state.storage, env.ADMIN_PASSWORD);
     this.stamps = env.DB ? new StampStore(env.DB) : null;
+    this.stampCounts = null; // pull request -> stamps, so GET /api/news doesn't count them in D1 every time
+    this.stampWrites = 0; // a count read while stamps changed is not kept
     this.state.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
   }
 
@@ -1413,8 +1415,11 @@ export class Room {
     const saved = await this.state.storage.get("news-prs");
     const before = saved?.prs?.[0]?.n;
     const open = await this.readOpenPulls(repo, headers); // null: kept as it was
-    if (open && this.stamps) await this.stamps.keepOnly(open.map((pr) => pr?.number).filter(Number.isSafeInteger)).catch(() => {});
-    const shown = open ? openPulls(open) : (saved?.f === NEWS_FORMAT && saved.open) || [];
+    if (open?.complete && this.stamps) {
+      await this.stamps.keepOnly(open.list.map((pr) => pr?.number).filter(Number.isSafeInteger)).catch(() => {});
+      this.stampsChanged();
+    }
+    const shown = open ? openPulls(open.list) : (saved?.f === NEWS_FORMAT && saved.open) || [];
     await this.state.storage.put("news-prs", { prs, top: topContributors(all), open: shown, at: Date.now(), v: this.env.VERSION?.id || "", f: NEWS_FORMAT });
     if (prs[0] && prs[0].n !== before) this.broadcast({ t: "news" }); // a pull request was merged: open boards read again
     // players already in the room get their new count
@@ -1427,8 +1432,8 @@ export class Room {
     }
   }
 
-  // Every open pull request (drafts too), or null when the list could not be read whole: only a whole
-  // list may take stamps away, since a failed or cut-short read would look like pull requests that closed.
+  // The open pull requests (drafts too), or null when GitHub did not answer. Only a complete list may take
+  // stamps away: one cut short at OPEN_MAX would look like pull requests that closed.
   async readOpenPulls(repo, headers) {
     const all = [];
     for (let page = 1; page <= OPEN_MAX / 100; page++) {
@@ -1437,9 +1442,9 @@ export class Room {
       const list = await res.json().catch(() => null);
       if (!Array.isArray(list)) return null;
       all.push(...list);
-      if (list.length < 100) return all;
+      if (list.length < 100) return { list: all, complete: true };
     }
-    return null;
+    return { list: all, complete: false };
   }
 
   // ---- news board (worker/news.js, ADR 022) ----
@@ -1463,7 +1468,13 @@ export class Room {
       } catch {}
     }
     let stamps = new Map();
-    if (this.stamps && open.length) try { stamps = await this.stamps.counts(); } catch {}
+    if (this.stamps && open.length) {
+      try {
+        const writes = this.stampWrites;
+        stamps = this.stampCounts || (await this.stamps.counts());
+        if (!this.stampCounts && writes === this.stampWrites) this.stampCounts = stamps;
+      } catch {}
+    }
     open = rankOpen(open, stamps);
     return Response.json({ repo, prs, top, open }, { headers: { "Cache-Control": "no-store" } });
   }
@@ -1478,10 +1489,19 @@ export class Room {
     try { event = JSON.parse(body); } catch { return new Response("bad body", { status: 400 }); }
     if (req.headers.get("X-GitHub-Event") === "pull_request" && event?.action === "closed") {
       const n = event?.pull_request?.number;
-      if (this.stamps && Number.isSafeInteger(n)) this.state.waitUntil(this.stamps.forget(n).catch(() => {}));
+      if (Number.isSafeInteger(n)) {
+        // no longer stampable, even if the read that follows fails
+        const saved = await this.state.storage.get("news-prs");
+        if (saved?.open?.some((p) => p.n === n)) await this.state.storage.put("news-prs", { ...saved, open: saved.open.filter((p) => p.n !== n) });
+        if (this.stamps) this.state.waitUntil(this.stamps.forget(n).then(() => this.stampsChanged()).catch(() => {}));
+      }
       this.state.waitUntil(this.readContributors().catch(() => {}));
     }
     return new Response(null, { status: 204 });
+  }
+  stampsChanged() {
+    this.stampWrites++;
+    this.stampCounts = null;
   }
   // Stamps on the paper's "coming soon" page (worker/stamps.js): an account's, never on its own pull request.
   async stampMessage(ws, p, m) {
@@ -1496,6 +1516,7 @@ export class Room {
       if (pr.login.toLowerCase() === (p.gh || "").toLowerCase()) return send({ t: "error", msg: "that one is yours: let the others stamp it" });
       const on = m.on === true;
       const stamps = await this.stamps.set(p.acct, pr.n, on);
+      this.stampsChanged();
       send({ t: "stamp", pr: pr.n, stamps, on });
       this.broadcast({ t: "stamp", pr: pr.n, stamps }, ws);
     } catch {

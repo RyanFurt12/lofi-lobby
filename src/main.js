@@ -4929,7 +4929,9 @@ function connect() {
     else if (m.t === "react") chatReactions.update(m.mid, m.reactions, m.mine);
     else if (m.t === "react-mine") chatReactions.setMineMap(m.mine);
     else if (m.t?.startsWith?.("mail-") && mail.onMessage(m)) {} // the mail (src/mail.js)
-    else if ((m.t === "account" && mail.onMessage(m)) || social.onMessage(m)) {} // accounts, profiles, friends and private chat (src/social.js)
+    else if ((m.t === "account" && mail.onMessage(m)) || social.onMessage(m)) { // accounts, profiles, friends and private chat (src/social.js)
+      if (m.t === "account") news.accountChanged();
+    }
     else if (rps.onMessage(m)) {} // rock, paper, scissors with someone nearby (src/rps.js)
     else if (m.t === "acct") {
       const o = others.get(m.id);
@@ -5813,7 +5815,7 @@ try { chatHidden = !MOBILE && localStorage.getItem("chat-hidden") === "1"; } cat
 if (chatHidden) elChat.hidden = true;
 // Enter opens the chat; Esc leaves it
 addEventListener("keydown", (e) => {
-  if (e.key === "Enter" && !typing() && !chatHidden && !document.activeElement?.closest?.("#ttt")) {
+  if (e.key === "Enter" && !typing() && !chatHidden && !document.activeElement?.closest?.("#ttt, #news")) {
     e.preventDefault();
     elInput.focus();
   } else if (e.key === "Escape" && typing()) elInput.blur();

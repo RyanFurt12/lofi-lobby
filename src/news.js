@@ -188,11 +188,13 @@ export function setupNews({ openProfile, showPrs, onUnseen = () => {}, send = ()
   const newest = () => data.prs[0]?.at || 0;
   const mark = () => onUnseen(newest() > seen && panel.hidden);
 
-  async function load() {
+  // keepOrder: the paper is open and read again in the background; the new ranking waits for the next opening
+  async function load(keepOrder = false) {
     try {
       const r = await fetch("/api/news", { cache: "no-store" });
       if (!r.ok) return;
       const d = await r.json();
+      const old = data.open;
       data = {
         repo: typeof d.repo === "string" && REPO.test(d.repo) ? d.repo : "",
         prs: Array.isArray(d.prs) ? d.prs.filter((p) => LOGIN.test(p?.login) && Number.isSafeInteger(p?.n)) : [],
@@ -202,6 +204,11 @@ export function setupNews({ openProfile, showPrs, onUnseen = () => {}, send = ()
               .map((p) => ({ ...p, stamps: Number.isSafeInteger(p.stamps) && p.stamps > 0 ? p.stamps : 0, hot: p.hot === true }))
           : [],
       };
+      if (keepOrder && !panel.hidden) {
+        const before = new Map(old.map((p, i) => [p.n, i]));
+        const at = (p, i) => (before.has(p.n) ? before.get(p.n) : before.size + i);
+        data.open = data.open.map((p, i) => [at(p, i), p]).sort((a, b) => a[0] - b[0]).map(([, p]) => p);
+      }
       mark();
       if (!panel.hidden) draw();
     } catch {}
@@ -442,7 +449,13 @@ export function setupNews({ openProfile, showPrs, onUnseen = () => {}, send = ()
     show,
     close: hide,
     isOpen: () => !panel.hidden,
-    changed: load, // the room says the paper changed: read it again
+    changed: () => load(true), // the room says the paper changed: read it again
+    accountChanged() {
+      mine = new Set();
+      if (panel.hidden) return;
+      if (myAccount() >= 0) send({ t: "stamps" });
+      if (page === "soon") draw();
+    },
     onMessage(m) {
       if (m.t === "stamps" && Array.isArray(m.mine)) {
         mine = new Set(m.mine.filter(Number.isSafeInteger));
