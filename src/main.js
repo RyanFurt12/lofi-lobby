@@ -5002,6 +5002,7 @@ function connect() {
       social.sessionEnded();
     }
     else if (m.t === "news") news.changed();
+    else if (m.t === "stamp" || m.t === "stamps") news.onMessage(m);
     else if (m.t === "admin-ok") {
       // the room asks this tab to reload (it runs an old build, see outOfThePond in worker/index.js)
       setTimeout(() => location.reload(), 600);
@@ -6010,6 +6011,9 @@ const news = setupNews({
   openProfile: (n) => social.openProfile(n), // an author's profile in the game
   showPrs, // the contributor badge, as over a name
   onUnseen: (unseen) => (newsstand.marker.visible = unseen), // the gold marker over the stand
+  send: (msg) => MULTIPLAYER && ws?.readyState === 1 && (ws.send(JSON.stringify(msg)), true),
+  myAccount: () => social.myAccount(),
+  login: () => startGithubLogin(),
 });
 // the mail (src/mail.js): your own box at any mailbox in town; letters wait for you there
 const mail = setupMail({
